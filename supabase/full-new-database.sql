@@ -1468,10 +1468,10 @@ INSERT INTO public.track_stats(track,enrolled_count) VALUES ('real-freelance',4)
 INSERT INTO public.track_stats(track,enrolled_count) VALUES ('sql',17) ON CONFLICT DO NOTHING;
 INSERT INTO public.track_stats(track,enrolled_count) VALUES ('three3d',2) ON CONFLICT DO NOTHING;
 
--- 11. Make yourself admin (sign up in the app FIRST, then run this) -------------
+-- Assign admin role (replace with your admin email when running in backend SQL editor)
 INSERT INTO public.user_roles (user_id, role)
 SELECT id, 'admin'::public.app_role FROM auth.users
-WHERE email = 'shaheerwrites703@gmail.com'
+WHERE lower(email) = lower('admin@yourdomain.com')
 ON CONFLICT DO NOTHING;
 
 -- 12. Sanity check ---------------------------------------------------------------
