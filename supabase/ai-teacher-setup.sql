@@ -112,5 +112,6 @@ END $$;
 -- SELECT u.email, p.id, p.username, p.ai_credits, p.ai_credits_month, p.is_pro
 -- FROM public.profiles p
 -- JOIN auth.users u ON u.id = p.id
--- WHERE u.email = 'shaheerwrites703@gmail.com';
+-- WHERE u.email = 'your-email@example.com';
+
 
