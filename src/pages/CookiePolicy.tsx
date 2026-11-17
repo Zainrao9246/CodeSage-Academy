@@ -98,7 +98,7 @@ const CookiePolicy = () => {
                 onClick={() => navigate('/contact')}
                 className="text-primary hover:underline"
               >
-                shahzain4805@gmail.com
+                zainrao.dev@gmail.com
               </button>
             </p>
           </div>
