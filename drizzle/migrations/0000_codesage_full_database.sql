@@ -1472,7 +1472,7 @@ INSERT INTO public.track_stats(track,enrolled_count) VALUES ('three3d',2) ON CON
 -- 11. Make yourself admin (sign up in the app FIRST, then run this) -------------
 INSERT INTO public.user_roles (user_id, role)
 SELECT id, 'admin'::public.app_role FROM auth.users
-WHERE email = 'shaheerwrites703@gmail.com'
+WHERE email = 'your-admin-email@example.com'
 ON CONFLICT DO NOTHING;
 
 -- 12. Sanity check ---------------------------------------------------------------
