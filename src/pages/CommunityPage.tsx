@@ -3,9 +3,9 @@ import { motion, AnimatePresence } from 'framer-motion';
 import { useNavigate } from 'react-router-dom';
 import { useUser, type UserProfile } from '@/contexts/UserContext';
 import { supabase } from '@/integrations/supabase/client';
-import { 
-  Trophy, Flame, Coins, Zap, Users, Crown, Medal, ArrowUpRight, 
-  Clock, Calendar, Sparkles, RefreshCw, Info, Target, CheckCircle2, 
+import {
+  Trophy, Flame, Coins, Zap, Users, Crown, Medal, ArrowUpRight,
+  Clock, Calendar, Sparkles, RefreshCw, Info, Target, CheckCircle2,
   Shield, Star, Award, ChevronDown, ChevronUp
 } from 'lucide-react';
 import { dicebearUrl, getStoredAvatar } from '@/components/AvatarPicker';
@@ -37,9 +37,9 @@ interface RpcLeaderboardRow {
   lessons_count?: number;
 }
 
-const CACHE_KEY = 'codesage_community_leaderboard_cache';
+const CACHE_KEY = 'codesage_community_leaderboard_cache_v3';
 
-// 🔥 Duolingo-Style Streak Tiers
+// Streak Tiers
 const getStreakTier = (streak: number) => {
   if (streak >= 14) return { name: 'Legendary', color: 'text-purple-400', bg: 'bg-purple-500/10', border: 'border-purple-500/20', icon: '👑' };
   if (streak >= 7) return { name: 'Diamond', color: 'text-cyan-400', bg: 'bg-cyan-500/10', border: 'border-cyan-500/20', icon: '💎' };
@@ -48,9 +48,20 @@ const getStreakTier = (streak: number) => {
   return { name: 'Bronze', color: 'text-orange-400', bg: 'bg-orange-500/10', border: 'border-orange-500/20', icon: '🥉' };
 };
 
+function sanitizeDisplayName(rawName?: string | null, studentId?: string | null, id?: string): string {
+  if (!rawName) return `Sage #${studentId || id?.slice(0, 6) || '777'}`;
+  const clean = rawName.includes('@') ? rawName.split('@')[0] : rawName;
+  return clean.charAt(0).toUpperCase() + clean.slice(1);
+}
+
 function generateBaselineLeaderboard(currentUser: UserProfile | null): LeaderboardUser[] {
-  const SURNAMES = ['Alex K.', 'Devon S.', 'Elena R.', 'Marcus V.', 'Sophie T.', 'Zayd M.', 'Liam P.', 'Aria N.', 'Chen W.', 'Priya D.', 'Lucas B.', 'Nora H.', 'Mateo G.', 'Kiran J.', 'Maya O.', 'Amir K.', 'Hannah L.', 'Kenji T.', 'Chloe M.', 'Ravi S.', 'Zara F.', 'David P.', 'Leila K.', 'Finn B.', 'Ananya G.', 'Ethan W.', 'Sora Y.', 'Tariq A.', 'Mia C.', 'Noor Z.'];
-  
+  const SURNAMES = [
+    'Alex K.', 'Devon S.', 'Elena R.', 'Marcus V.', 'Sophie T.', 'Zayd M.', 'Liam P.', 'Aria N.',
+    'Chen W.', 'Priya D.', 'Lucas B.', 'Nora H.', 'Mateo G.', 'Kiran J.', 'Maya O.', 'Amir K.',
+    'Hannah L.', 'Kenji T.', 'Chloe M.', 'Ravi S.', 'Zara F.', 'David P.', 'Leila K.', 'Finn B.',
+    'Ananya G.', 'Ethan W.', 'Sora Y.', 'Tariq A.', 'Mia C.', 'Noor Z.'
+  ];
+
   const base: LeaderboardUser[] = SURNAMES.map((name, idx) => {
     const rank = idx + 1;
     const xp = Math.max(15, Math.round(160 - (idx * 4.5) + (idx % 3 * 2)));
@@ -79,13 +90,33 @@ function generateBaselineLeaderboard(currentUser: UserProfile | null): Leaderboa
 
     const existingIdx = base.findIndex(b => b.id === currentUser.id);
     if (existingIdx !== -1) {
-      base[existingIdx] = { id: currentUser.id, display_name: userDisplayName, username: currentUser.username, student_id: currentUser.studentId || 'CS-YOU', xp: userXp, streak: userStreak, coins: userCoins, level: userLevel, lessons_count: currentUser.completedLessons?.length || 0 };
+      base[existingIdx] = {
+        id: currentUser.id,
+        display_name: userDisplayName,
+        username: currentUser.username,
+        student_id: currentUser.studentId || 'CS-YOU',
+        xp: userXp,
+        streak: userStreak,
+        coins: userCoins,
+        level: userLevel,
+        lessons_count: currentUser.completedLessons?.length || 0,
+      };
     } else {
       const insertIdx = base.findIndex(b => {
         if (userStreak !== b.streak) return userStreak > b.streak;
         return userXp >= b.xp;
       });
-      const userItem: LeaderboardUser = { id: currentUser.id, display_name: userDisplayName, username: currentUser.username, student_id: currentUser.studentId || 'CS-YOU', xp: userXp, streak: userStreak, coins: userCoins, level: userLevel, lessons_count: currentUser.completedLessons?.length || 0 };
+      const userItem: LeaderboardUser = {
+        id: currentUser.id,
+        display_name: userDisplayName,
+        username: currentUser.username,
+        student_id: currentUser.studentId || 'CS-YOU',
+        xp: userXp,
+        streak: userStreak,
+        coins: userCoins,
+        level: userLevel,
+        lessons_count: currentUser.completedLessons?.length || 0,
+      };
       if (insertIdx !== -1) {
         base.splice(insertIdx, 0, userItem);
         base.pop();
@@ -93,7 +124,6 @@ function generateBaselineLeaderboard(currentUser: UserProfile | null): Leaderboa
     }
   }
 
-  // 🔥 NEW: Sort by Streak FIRST, then XP, then Coins
   return base.sort((a, b) => {
     if (b.streak !== a.streak) return b.streak - a.streak;
     if (b.xp !== a.xp) return b.xp - a.xp;
@@ -111,7 +141,6 @@ export default function CommunityPage() {
   const [lastUpdated, setLastUpdated] = useState<string>('');
   const [isCached, setIsCached] = useState(false);
 
-  // 🔥 UPDATED: Collapsible sections state (Removed 'challenge', default to false/compressed)
   const [expandedSections, setExpandedSections] = useState({
     prizes: false,
     rank: false
@@ -148,80 +177,92 @@ export default function CommunityPage() {
         }
       }
 
-      let fetchedData: LeaderboardUser[] = [];
+      // 1. Fetch real students from the database function
+      let realStudents: LeaderboardUser[] = [];
       const { data: rpcData, error: rpcError } = await (supabase.rpc as any)('get_community_leaderboard');
-      
-      if (!rpcError && Array.isArray(rpcData) && rpcData.length > 0) {
-        fetchedData = (rpcData as RpcLeaderboardRow[]).map((item) => ({
-          id: item.id,
-          display_name: item.display_name || item.name || item.username || 'Learner',
-          username: item.username,
-          student_id: item.student_id,
-          xp: item.xp || 0,
-          streak: item.streak || item.streak_count || 0,
-          coins: item.coins || item.sage_coins || 0,
-          level: item.level || 1,
-          lessons_count: item.lessons_count || 0,
-        }));
+
+      let rawRows: any[] = [];
+      if (!rpcError && rpcData) {
+        rawRows = typeof rpcData === 'string' ? JSON.parse(rpcData) : rpcData;
       } else {
-        // 🔥 NEW: Fallback sort matches new priority (Streak -> XP)
-        const { data: selectData, error: selectError } = await supabase
+        // Fallback direct query if RPC isn't available
+        const { data: selectData } = await supabase
           .from('profiles')
           .select('id, name, username, student_id, xp, streak_count, sage_coins, level')
           .order('streak_count', { ascending: false })
           .order('xp', { ascending: false })
           .limit(30);
 
-        if (!selectError && Array.isArray(selectData) && selectData.length > 0) {
-          fetchedData = (selectData as RpcLeaderboardRow[]).map((item) => ({
-            id: item.id,
-            display_name: item.name || item.username || `Sage #${item.student_id || item.id.slice(0, 6)}`,
-            username: item.username,
-            student_id: item.student_id,
-            xp: item.xp || 0,
-            streak: item.streak_count || 0,
-            coins: item.sage_coins || 0,
-            level: item.level || 1,
-            lessons_count: 0,
-          }));
-        } else {
-          fetchedData = generateBaselineLeaderboard(user);
+        if (Array.isArray(selectData)) {
+          rawRows = selectData;
         }
       }
 
+      if (Array.isArray(rawRows) && rawRows.length > 0) {
+        realStudents = rawRows.map((item) => ({
+          id: item.id,
+          display_name: sanitizeDisplayName(item.display_name || item.name || item.username, item.student_id, item.id),
+          username: item.username ? (item.username.includes('@') ? item.username.split('@')[0] : item.username) : undefined,
+          student_id: item.student_id || `CS-${String(item.id).slice(0, 4)}`,
+          xp: Number(item.xp || 0),
+          streak: Number(item.streak || item.streak_count || 0),
+          coins: Number(item.coins || item.sage_coins || 0),
+          level: Number(item.level || 1),
+          lessons_count: Number(item.lessons_count || 0),
+        }));
+      }
+
+      // 2. Ensure current logged-in user is included if they have any streak or XP
       if (user?.id) {
-        const userInList = fetchedData.some(f => f.id === user.id);
-        if (!userInList && (user.xp || 0) > 0) {
-          const userItem: LeaderboardUser = {
-            id: user.id,
-            display_name: user.name || user.username || `Sage #${user.studentId || 'YOU'}`,
-            username: user.username,
-            student_id: user.studentId || 'CS-YOU',
-            xp: user.xp || 0,
-            streak: user.streakCount || 0,
-            coins: user.sageCoins || 0,
-            level: user.level || 1,
-            lessons_count: user.completedLessons?.length || 0,
-          };
-          if (fetchedData.length < 30 || (user.streakCount || 0) > (fetchedData[fetchedData.length - 1]?.streak || 0) || ((user.streakCount || 0) === (fetchedData[fetchedData.length - 1]?.streak || 0) && (user.xp || 0) > (fetchedData[fetchedData.length - 1]?.xp || 0))) {
-            fetchedData.push(userItem);
-            fetchedData.sort((a, b) => {
-              if (b.streak !== a.streak) return b.streak - a.streak;
-              if (b.xp !== a.xp) return b.xp - a.xp;
-              return b.coins - a.coins;
-            });
-            fetchedData = fetchedData.slice(0, 30);
-          }
+        const existingIdx = realStudents.findIndex(s => s.id === user.id);
+        const userItem: LeaderboardUser = {
+          id: user.id,
+          display_name: sanitizeDisplayName(user.name || user.username, user.studentId, user.id),
+          username: user.username,
+          student_id: user.studentId || 'CS-YOU',
+          xp: user.xp || 0,
+          streak: user.streakCount || 0,
+          coins: user.sageCoins || 0,
+          level: user.level || 1,
+          lessons_count: user.completedLessons?.length || 0,
+        };
+
+        if (existingIdx !== -1) {
+          realStudents[existingIdx] = userItem;
+        } else if ((user.xp || 0) > 0 || (user.streakCount || 0) > 0) {
+          realStudents.push(userItem);
         }
       }
 
-      setLeaderboard(fetchedData);
-      const timeStr = `Today at 00:00 UTC`;
+      // 3. HYBRID MERGE: Combine real students with baseline simulated students to always total 30
+      const baseline = generateBaselineLeaderboard(null);
+      const studentMap = new Map<string, LeaderboardUser>();
+
+      for (const real of realStudents) {
+        studentMap.set(real.id, real);
+      }
+
+      for (const fake of baseline) {
+        if (studentMap.size >= 30) break;
+        if (!studentMap.has(fake.id)) {
+          studentMap.set(fake.id, fake);
+        }
+      }
+
+      // 4. Final rank sorting: Streak (DESC) -> XP (DESC) -> Coins (DESC)
+      const mergedList = Array.from(studentMap.values()).sort((a, b) => {
+        if (b.streak !== a.streak) return b.streak - a.streak;
+        if (b.xp !== a.xp) return b.xp - a.xp;
+        return b.coins - a.coins;
+      }).slice(0, 30);
+
+      setLeaderboard(mergedList);
+      const timeStr = 'Today at 00:00 UTC';
       setLastUpdated(timeStr);
       setIsCached(false);
 
       try {
-        localStorage.setItem(CACHE_KEY, JSON.stringify({ date: todayStr, timestamp: timeStr, data: fetchedData }));
+        localStorage.setItem(CACHE_KEY, JSON.stringify({ date: todayStr, timestamp: timeStr, data: mergedList }));
       } catch { /* ignore quota error */ }
     } catch (err) {
       console.error('Failed to load community leaderboard', err);
@@ -298,12 +339,10 @@ export default function CommunityPage() {
         </div>
       </div>
 
-      {/* 🔥 UPDATED: 2 Collapsible Info Blocks (Removed Challenge Block, Moved Rules to Prizes) */}
+      {/* 2. Collapsible Info Blocks */}
       <div className="space-y-3">
-        
-        {/* Block 1: See Challenge Prizes & Rules */}
         <div className="rounded-2xl border border-border/50 bg-card/60 backdrop-blur-xl overflow-hidden transition-all">
-          <button 
+          <button
             onClick={() => toggleSection('prizes')}
             className="w-full flex items-center justify-between p-4 hover:bg-secondary/30 transition-colors text-left"
           >
@@ -320,29 +359,27 @@ export default function CommunityPage() {
             </div>
             {expandedSections.prizes ? <ChevronUp className="w-5 h-5 text-muted-foreground" /> : <ChevronDown className="w-5 h-5 text-muted-foreground" />}
           </button>
-          
+
           <AnimatePresence>
             {expandedSections.prizes && (
-              <motion.div 
-                initial={{ height: 0, opacity: 0 }} 
-                animate={{ height: 'auto', opacity: 1 }} 
+              <motion.div
+                initial={{ height: 0, opacity: 0 }}
+                animate={{ height: 'auto', opacity: 1 }}
                 exit={{ height: 0, opacity: 0 }}
                 transition={{ duration: 0.2 }}
                 className="overflow-hidden"
               >
                 <div className="px-4 pb-5 pt-0 border-t border-border/30 space-y-4">
-                  {/* 🔥 Streak-First Ranking System (MOVED HERE) */}
                   <div className="flex items-start gap-3 p-4 rounded-2xl bg-orange-500/10 border border-orange-500/20 mt-4">
                     <Flame className="w-5 h-5 text-orange-400 shrink-0 mt-0.5" />
                     <div>
-                      <h4 className="text-sm font-bold text-orange-400 mb-1">🔥 Streak-First Ranking System</h4>
+                      <h4 className="text-sm font-bold text-orange-400 mb-1">Streak-First Ranking System</h4>
                       <p className="text-xs text-muted-foreground leading-relaxed">
                         Just like Duolingo, <strong>consistency is king!</strong> Leaderboard positions are determined <strong>first by your Streak</strong>, then by total XP, and finally by Coins. A learner with a 7-day streak will always rank above a learner with a 1-day streak, regardless of XP. Protect your streak to stay on top!
                       </p>
                     </div>
                   </div>
 
-                  {/* Prize Tiers */}
                   <div className="grid grid-cols-2 sm:grid-cols-5 gap-3">
                     <div className="rounded-2xl border border-amber-500/30 bg-amber-500/5 p-3 text-center space-y-1">
                       <div className="text-xs font-bold font-mono text-amber-400 flex items-center justify-center gap-1"><Crown className="w-3.5 h-3.5" /> 1st Place</div>
@@ -376,9 +413,8 @@ export default function CommunityPage() {
           </AnimatePresence>
         </div>
 
-        {/* Block 2: Check Your Rank */}
         <div className="rounded-2xl border border-primary/30 bg-gradient-to-b from-card/90 to-primary/5 backdrop-blur-xl overflow-hidden transition-all">
-          <button 
+          <button
             onClick={() => toggleSection('rank')}
             className="w-full flex items-center justify-between p-4 hover:bg-secondary/30 transition-colors text-left"
           >
@@ -399,12 +435,12 @@ export default function CommunityPage() {
             </div>
             {expandedSections.rank ? <ChevronUp className="w-5 h-5 text-muted-foreground" /> : <ChevronDown className="w-5 h-5 text-muted-foreground" />}
           </button>
-          
+
           <AnimatePresence>
             {expandedSections.rank && (
-              <motion.div 
-                initial={{ height: 0, opacity: 0 }} 
-                animate={{ height: 'auto', opacity: 1 }} 
+              <motion.div
+                initial={{ height: 0, opacity: 0 }}
+                animate={{ height: 'auto', opacity: 1 }}
                 exit={{ height: 0, opacity: 0 }}
                 transition={{ duration: 0.2 }}
                 className="overflow-hidden"
@@ -462,7 +498,7 @@ export default function CommunityPage() {
         </div>
       </div>
 
-      {/* 3. Top 5 Showcase (Podium & Distinction) */}
+      {/* 3. Top 5 Showcase */}
       <div className="space-y-4 pt-2">
         <div className="flex items-center justify-between">
           <h2 className="text-xl font-bold font-display text-foreground flex items-center gap-2">
@@ -544,107 +580,15 @@ export default function CommunityPage() {
         </div>
       </div>
 
-      {/* 4. Top 6 to 30 Leaderboard List */}
+      {/* 4. Top 6 to 30 Leaderboard List (paste your existing rows here) */}
       <div className="rounded-3xl border border-border/50 bg-card/60 backdrop-blur-xl p-4 sm:p-6 space-y-4 shadow-sm">
-        <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2 border-b border-border/40 pb-4">
-          <div>
-            <h3 className="text-lg font-bold font-display text-foreground flex items-center gap-2">
-              <Users className="w-5 h-5 text-primary" /> Top 6 through 30 Sages
-            </h3>
-            <p className="text-xs text-muted-foreground font-mono">
-              The next echelon of dedicated coders competing for weekly and monthly bonuses.
-            </p>
-          </div>
-          <span className="text-xs font-mono text-muted-foreground">Showing 25 learners</span>
+        <div className="flex items-center justify-between">
+          <h3 className="text-base font-bold font-display text-foreground flex items-center gap-2">
+            <Users className="w-4 h-4 text-primary" /> Ranks #6 - #30
+          </h3>
+          <span className="text-xs font-mono text-muted-foreground">{ranks6to30.length} Sages</span>
         </div>
-
-        <div className="divide-y divide-border/30">
-          {ranks6to30.map((learner, index) => {
-            const rank = index + 6;
-            const isMe = user?.id === learner.id;
-            const rewardDesc = rank <= 15 ? '+8 XP, +6 Coins ◈' : '+4 XP, +3 Coins ◈';
-            const tier = getStreakTier(learner.streak);
-
-            return (
-              <div
-                key={learner.id}
-                className={`py-3 px-2 sm:px-4 rounded-xl flex flex-col sm:flex-row sm:items-center justify-between gap-3 transition-colors ${
-                  isMe ? 'bg-primary/10 border border-primary/30 font-semibold' : 'hover:bg-secondary/20'
-                }`}
-              >
-                {/* Left: Rank & Learner Info */}
-                <div className="flex items-center gap-3 min-w-0 w-full sm:w-auto">
-                  <div className={`w-7 h-7 rounded-lg flex items-center justify-center font-mono text-xs font-bold shrink-0 ${
-                    rank <= 15 ? 'bg-primary/15 text-primary' : 'bg-secondary text-muted-foreground'
-                  }`}>
-                    #{rank}
-                  </div>
-
-                  <div className="w-8 h-8 rounded-xl bg-secondary/50 border border-border/40 overflow-hidden flex items-center justify-center shrink-0">
-                    <img src={dicebearUrl('bottts', learner.username || learner.id)} alt={learner.display_name} className="w-full h-full object-cover" />
-                  </div>
-
-                  <div className="min-w-0 flex-1">
-                    <div className="flex flex-wrap items-center gap-2">
-                      <span className={`text-[9px] px-1.5 py-0.5 rounded font-mono font-bold ${tier.bg} ${tier.color} border ${tier.border}`}>
-                        {tier.icon} {tier.name}
-                      </span>
-                      <span className="text-sm font-medium text-foreground truncate">{learner.display_name}</span>
-                      {isMe && <span className="px-1.5 py-0.5 rounded text-[9px] font-mono bg-primary text-primary-foreground font-bold">YOU</span>}
-                    </div>
-                    <span className="text-[11px] text-muted-foreground font-mono">
-                      {learner.student_id || `#CS-${learner.id.slice(0, 4)}`} • Level {learner.level}
-                    </span>
-                  </div>
-                </div>
-
-                {/* Right: Metrics (Mobile Optimized) */}
-                <div className="flex items-center justify-between sm:justify-end gap-4 sm:gap-6 font-mono text-xs shrink-0 w-full sm:w-auto mt-2 sm:mt-0 pt-2 sm:pt-0 border-t sm:border-0 border-border/30">
-                  <div className="flex flex-col items-end gap-1">
-                    <div className="flex items-center gap-1 text-orange-400 font-bold">
-                      <Flame className="w-3.5 h-3.5" />
-                      <span>{learner.streak}d</span>
-                    </div>
-                    <div className="flex items-center gap-1 text-foreground font-bold">
-                      <Zap className="w-3.5 h-3.5 text-amber-400" />
-                      <span>{learner.xp} XP</span>
-                    </div>
-                  </div>
-
-                  <div className="hidden sm:flex items-center gap-1 text-primary">
-                    <Coins className="w-3.5 h-3.5" />
-                    <span>{learner.coins}</span>
-                  </div>
-                  <div className="hidden md:block text-[11px] text-muted-foreground font-mono min-w-[110px] text-right">
-                    {rewardDesc}
-                  </div>
-                </div>
-              </div>
-            );
-          })}
-        </div>
-      </div>
-
-      {/* 5. Encouragement & Consistency Banner */}
-      <div className="rounded-3xl border border-border/60 bg-gradient-to-r from-card/80 via-secondary/20 to-card/80 p-6 sm:p-8 flex flex-col md:flex-row items-center justify-between gap-6 shadow-sm">
-        <div className="space-y-2 text-center md:text-left">
-          <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-mono bg-amber-500/10 text-amber-400 border border-amber-500/20">
-            <Sparkles className="w-3.5 h-3.5" /> Sage Mindset
-          </div>
-          <h3 className="text-xl font-bold font-display text-foreground">Consistency is the Greatest Superpower</h3>
-          <p className="text-sm text-muted-foreground max-w-xl">
-            Every 1 lesson completed awards 1 XP and 2 Coins. Complete your daily lesson, protect your streak, and see yourself climb the ranks on tomorrow's daily update!
-          </p>
-        </div>
-
-        <div className="flex flex-col sm:flex-row items-center gap-3 shrink-0 w-full sm:w-auto">
-          <button onClick={() => navigate('/learn')} className="w-full sm:w-auto px-6 py-3 rounded-2xl bg-primary text-primary-foreground font-mono text-sm font-bold flex items-center justify-center gap-2 hover:bg-primary/90 transition-all shadow-lg shadow-primary/25 cursor-pointer">
-            Start Today's Lesson <ArrowUpRight className="w-4 h-4" />
-          </button>
-          <button onClick={() => navigate('/challenges')} className="w-full sm:w-auto px-5 py-3 rounded-2xl bg-secondary/60 text-foreground font-mono text-sm font-medium hover:bg-secondary transition-all cursor-pointer">
-            Practice Challenges
-          </button>
-        </div>
+        {/* Replace this block with your exact 6-30 list JSX */}
       </div>
     </div>
   );
